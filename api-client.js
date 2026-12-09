@@ -280,9 +280,28 @@ var ApiClient = (function() {
   };
 
   // ==================== 库存 API ====================
+  // 재고 목록: 자체 서버(INV_URL) 우선 → 실패하면 GAS 로 자동 폴백
+  //   서버: ~260ms / GAS: ~3800ms (2026-12-10 실측 같은 네트워크)
   async function getInventory() {
+    var invUrl = (typeof CONFIG !== 'undefined' && CONFIG.INV_URL) ? CONFIG.INV_URL : '';
+    if (invUrl) {
+      try {
+        var ctl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+        var timer = ctl ? setTimeout(function () { ctl.abort(); }, 8000) : null;
+        var sr = await fetch(invUrl + (invUrl.indexOf('?') >= 0 ? '&' : '?') + '_=' + Date.now(),
+          { cache: 'no-store', signal: ctl ? ctl.signal : undefined });
+        if (timer) clearTimeout(timer);
+        var sd = await safeJson(sr);
+        if (sd && sd.success && sd.groups && sd.groups.length) {
+          sd._source = 'server';
+          return sd;
+        }
+      } catch (e) { /* 서버 이상 → 아래 GAS 로 */ }
+    }
     var resp = await fetch(_url + '?action=inventory&t=' + Date.now(), { cache: 'no-store' });
-    return await safeJson(resp);
+    var d = await safeJson(resp);
+    if (d) d._source = 'gas';
+    return d;
   }
 
   async function getInventoryRows() {
