@@ -264,7 +264,7 @@ async function checkAdmin(){
       📋 주문 목록
       <span class="total-info" id="orderTotalInfo"></span>
       <button class="btn btn-sm btn-gray" style="margin-left:auto" id="btnBackfill" onclick="backfillPickTokens()" title="옛 주문에 피킹리스트 링크를 한 번에 발급 (1회만)">🧾 옛 주문 링크 일괄발급</button>
-      <button class="btn btn-sm btn-gray" onclick="loadOrders()">🔄 새로고침</button>
+      <button class="btn btn-sm btn-gray" onclick="refreshNow(this)">🔄 새로고침</button>
     </div>
     <div style="overflow-x:auto">
       <table>
@@ -700,6 +700,18 @@ function renderOrderTable(list) {
     });
   }
   renderOrderThumbsLoaded(list);
+}
+
+// 새로고침: 서버 미러를 먼저 강제 갱신(새 주문 즉시 반영) 후 목록 표시
+async function refreshNow(btn) {
+  var label = btn ? btn.textContent : '';
+  if (btn) { btn.disabled = true; btn.textContent = '불러오는 중...'; }
+  try {
+    if (ApiClient.admin.refreshMirror) await ApiClient.admin.refreshMirror().catch(function () {});
+    await loadOrders();
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = label; }
+  }
 }
 
 async function loadOrders() {
