@@ -206,6 +206,9 @@ function render() {
     } else if (o.status !== '취소') {
       acts.push('<button class="btn btn-green" data-act="done" data-no="' + esc(o.orderNo) + '">✅ 처리완료</button>');
     }
+    if (o.status !== '취소') {
+      acts.push('<button class="btn btn-gray" data-act="pick" data-no="' + esc(o.orderNo) + '" data-url="' + esc(o.pickUrl || '') + '">🧾 피킹</button>');
+    }
     acts.push('<button class="btn btn-primary" data-act="xls" data-no="' + esc(o.orderNo) + '">📥 엑셀 다운로드</button>');
     acts.push('<button class="btn btn-gray" data-act="match" data-no="' + esc(o.orderNo) + '">🔗 매칭표</button>');
     acts.push('<button class="btn btn-danger" data-act="del" data-no="' + esc(o.orderNo) + '" title="주문 삭제">🗑 삭제</button>');
@@ -376,6 +379,7 @@ function renderDetail() {
   if (o.status === '처리완료') acts += '<button class="btn btn-gray" onclick="afterStatus(\'발송됨\')">↩️ 되돌리기</button>';
   else if (o.status !== '취소') acts += '<button class="btn btn-green" onclick="afterStatus(\'처리완료\')">✅ 처리완료</button>';
   acts += '<button class="btn btn-primary" onclick="saveItems()">💾 변경 저장</button>';
+  if (o.status !== '취소') acts += '<button class="btn btn-gray" onclick="openPick(\'' + o.orderNo + '\', \'' + (o.pickUrl || '') + '\')">🧾 피킹리스트</button>';
   acts += '<button class="btn btn-gray" onclick="downloadOrder(\'' + o.orderNo + '\')">📥 엑셀</button>';
   acts += '<button class="btn btn-gray" onclick="downloadMatch(\'' + o.orderNo + '\')">🔗 매칭표</button>';
   acts += '<button class="btn btn-danger" onclick="deleteOrder(\'' + o.orderNo + '\')">🗑 삭제</button>';
@@ -510,6 +514,20 @@ function afterStatus(status) {
   if (no) setStatus(no, status);
 }
 
+// 피킹리스트 열기 (토큰 없으면 서버에서 발급) + 관리자 링크를 붙여 수량 조정 가능하게
+async function openPick(orderNo, pickUrl) {
+  var url = pickUrl || '';
+  if (!url) {
+    var d = await ApiClient.pick.link(orderNo);
+    if (!d || !d.success) { toast((d && d.error) || '피킹리스트 링크를 만들지 못했습니다'); return; }
+    url = d.pickUrl || '';
+  }
+  if (!url) { toast('피킹리스트 링크가 없습니다'); return; }
+  var k = ApiClient.getAlink ? ApiClient.getAlink() : '';
+  if (k) url += (url.indexOf('?') >= 0 ? '&' : '?') + 'k=' + encodeURIComponent(k);
+  window.open(url, '_blank', 'noopener');
+}
+
 document.getElementById('list').addEventListener('click', function(e) {
   var b = e.target.closest('button[data-act]');
   if (!b) return;
@@ -521,6 +539,7 @@ document.getElementById('list').addEventListener('click', function(e) {
   else if (act === 'match') downloadMatch(no);
   else if (act === 'del') deleteOrder(no);
   else if (act === 'detail') showDetail(no);
+  else if (act === 'pick') openPick(no, b.getAttribute('data-url'));
 });
 
 (async function init() {

@@ -196,6 +196,26 @@ var ApiClient = (function() {
     }
   };
 
+  // ==================== 피킹리스트 API ====================
+  // 링크: pick.html?t=<pick_token>  (읽기 전용, 로그인 불필요)
+  // 수량 조정: 관리자 인증(alink 또는 key+token) 필요
+  var pick = {
+    get: async function(token) {
+      var resp = await fetch(_url + '?action=pick_get&t=' + encodeURIComponent(token || '') + '&_=' + Date.now(), { cache: 'no-store' });
+      return await safeJson(resp);
+    },
+    adj: async function(token, list) {
+      return await post(adminBody({ action: 'pick_adj_set', t: token, adj: list || [] }));
+    },
+    clearAdj: async function(token) {
+      return await post(adminBody({ action: 'pick_adj_clear', t: token }));
+    },
+    // 주문번호로 링크 발급/조회 (기존 주문에 토큰이 없을 때)
+    link: async function(orderNo) {
+      return await post(adminBody({ action: 'pick_link', orderNo: orderNo }));
+    }
+  };
+
   // ==================== 관리자 API ====================
   var admin = {
     login: async function(id, pw) {
@@ -291,6 +311,6 @@ var ApiClient = (function() {
     setToken: setToken, getToken: getToken,
     setSession: setSession, getSession: getSession,
     setAlink: setAlink, getAlink: getAlink,
-    customer: customer, order: order, admin: admin, inventory: inventory
+    customer: customer, order: order, admin: admin, inventory: inventory, pick: pick
   };
 })();

@@ -31,6 +31,8 @@ body{font-family:'Malgun Gothic','Apple SD Gothic Neo',sans-serif;background:#f5
 .rev{font-size:11px;color:#b45309;font-weight:600}
 .oc-meta{font-size:12px;color:#777;line-height:1.7}
 .oc-actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.oc-actions a.btn{display:inline-block;text-decoration:none;text-align:center;line-height:1.35}
+.it-adj{font-size:10.5px;color:#c0341f;font-weight:700;margin-top:2px}
 .btn{border:none;border-radius:7px;padding:8px 13px;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap}
 .btn-primary{background:#2d6a9f;color:#fff}.btn-primary:hover{background:#1e3a5f}
 .btn-green{background:#27ae60;color:#fff}.btn-green:hover{background:#219150}
@@ -205,6 +207,9 @@ async function loadOrders() {
 function renderCard(o) {
   var acts = [];
   var st = o.status;
+  if (o.pickUrl && st !== '취소') {
+    acts.push('<a class="btn btn-gray" href="' + esc(o.pickUrl) + '" target="_blank" rel="noopener">🧾 피킹리스트</a>');
+  }
   if (st === '작성중') {
     acts.push('<button class="btn btn-green" onclick="openEdit(\'' + o.orderNo + '\', false)">✏️ 이어서 작성/발송</button>');
     acts.push('<button class="btn btn-danger" onclick="deleteDraft(\'' + o.orderNo + '\')">삭제</button>');
@@ -224,6 +229,7 @@ function renderCard(o) {
       '<span class="oc-no">' + esc(o.orderNo) + '</span>' +
       badge((st === '발송됨' && o.revision > 0) ? '수정 검토' : st) +
       (o.revision > 0 ? '<span class="rev">수정 ' + o.revision + '차</span>' : '') +
+      (o.pickAdjusted ? '<span class="rev" style="color:#c0341f">실발송 수량 조정됨</span>' : '') +
     '</div>' +
     '<div class="oc-meta">' +
       esc(o.createdAt) +
@@ -232,6 +238,16 @@ function renderCard(o) {
     '</div>' +
     '<div class="oc-actions">' + acts.join('') + '</div>' +
   '</div>';
+}
+
+// 피킹리스트의 실발송 수량 (서버 pick_adj_json). 조정 없으면 null
+function adjQtyOf(o, it) {
+  var map = (o && o.pickAdj && o.pickAdj.items) ? o.pickAdj.items : null;
+  if (!map) return null;
+  var key = String(it.barcode || '').trim().toUpperCase();
+  if (!key) key = String(it.name || '').trim() + '|' + String(it.optName || '').trim();
+  var a = map[key];
+  return (a && a.q != null) ? Number(a.q) : null;
 }
 
 async function showDetail(orderNo) {
@@ -252,12 +268,16 @@ async function showDetail(orderNo) {
           (op ? '<div class="it-opt">' + op + '</div>' : '') +
         '</div>' +
       '</div></td>' +
-      '<td class="num qty">' + it.qty + '</td>' +
+      '<td class="num qty">' + it.qty +
+        (adjQtyOf(o, it) != null && adjQtyOf(o, it) !== it.qty
+          ? '<div class="it-adj">실발송 ' + adjQtyOf(o, it) + '</div>' : '') +
+      '</td>' +
     '</tr>';
   }).join('');
 
   var cust = o.customer || {};
   var acts = '<div class="m-actions">';
+  if (o.pickUrl && o.status !== '취소') acts += '<a class="btn btn-gray" href="' + esc(o.pickUrl) + '" target="_blank" rel="noopener" style="text-decoration:none;text-align:center">🧾 피킹리스트</a>';
   if (o.canEdit) acts += '<button class="btn btn-primary" onclick="closeMask(\'detailMask\');openEdit(\'' + o.orderNo + '\',' + (o.status === '발송됨') + ')">✏️ 수정</button>';
   if (o.canCancel) acts += '<button class="btn btn-danger" onclick="closeMask(\'detailMask\');cancelOrder(\'' + o.orderNo + '\')">취소 요청</button>';
   acts += '<button class="btn btn-gray" onclick="closeMask(\'detailMask\')">닫기</button></div>';

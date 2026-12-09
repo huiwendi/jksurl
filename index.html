@@ -168,6 +168,17 @@ body{font-family:'Malgun Gothic','Apple SD Gothic Neo',sans-serif;background:#f5
 .os-actions button{flex:1;padding:11px;border-radius:8px;border:none;font-size:13px;font-weight:600;cursor:pointer;min-width:110px}
 .os-close{background:#eef2f6;color:#555}
 .os-dl{background:#f0f6ff;color:#1e3a5f}
+.pick-box{display:flex;gap:12px;align-items:center;background:#f0f7ff;border:1px solid #c8ddf5;border-radius:10px;padding:12px;margin-bottom:14px;text-align:left}
+.pick-qr{width:84px;height:84px;flex:0 0 auto;background:#fff;border:1px solid #dbe7f4;border-radius:6px;padding:3px}
+.pick-qr svg{width:100%;height:100%;display:block}
+.pick-main{flex:1;min-width:0}
+.pick-title{font-size:13px;font-weight:800;color:#1e3a5f}
+.pick-sub{font-size:11px;color:#5b6b80;margin:3px 0 8px;line-height:1.6}
+.pick-links{display:flex;gap:6px;flex-wrap:wrap}
+.pick-links a,.pick-links button{border:1px solid #c8ddf5;border-radius:7px;padding:8px 12px;font-size:12px;font-weight:700;cursor:pointer;text-decoration:none;background:#fff;color:#1e3a5f;font-family:inherit}
+.pick-links a.go{background:#1e3a5f;color:#fff;border-color:#1e3a5f}
+.pick-links a.go:hover{background:#17304f}
+@media(max-width:768px){.pick-box{flex-direction:column;align-items:flex-start;text-align:left}.pick-qr{width:72px;height:72px}}
 
 @media(max-width:768px){
   .cart-area{display:none}
@@ -268,6 +279,7 @@ body{font-family:'Malgun Gothic','Apple SD Gothic Neo',sans-serif;background:#f5
 
 <script src="config.js"></script>
 <script src="api-client.js"></script>
+<script src="vendor/qrcode.js"></script>
 <script src="matching.js?v=20261109"></script>
 <script>
 // ===== 로그인 확인 =====
@@ -900,6 +912,48 @@ function orderNoBoxHtml(orderNo) {
   '</div>';
 }
 
+// ============ 피킹리스트 (주문 1건 = 링크 1개 / QR) ============
+function pickBoxHtml(pickUrl) {
+  if (!pickUrl) return '';
+  var u = esc(pickUrl);
+  return '<div class="pick-box">' +
+    '<div class="pick-qr" id="pickQr"></div>' +
+    '<div class="pick-main">' +
+      '<div class="pick-title">🧾 피킹리스트 — 창고 작업용</div>' +
+      '<div class="pick-sub">QR을 찍으면 휴대폰에서 바로 보고, A4로 인쇄해 상자에 넣을 수 있습니다. 재고가 부족하면 이 페이지에서 실발송 수량을 조정합니다.</div>' +
+      '<div class="pick-links">' +
+        '<a class="go" href="' + u + '" target="_blank" rel="noopener">피킹리스트 열기</a>' +
+        '<button type="button" onclick="copyPickLink(\'' + u + '\')">링크 복사</button>' +
+      '</div>' +
+    '</div>' +
+  '</div>';
+}
+function renderPickQr(url) {
+  var el = document.getElementById('pickQr');
+  if (!el || !url || typeof qrcode === 'undefined') return;
+  try {
+    var qr = qrcode(0, 'M');
+    qr.addData(url);
+    qr.make();
+    el.innerHTML = qr.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
+  } catch (e) { el.textContent = 'QR'; }
+}
+function copyPickLink(url) {
+  function done(ok) { alert(ok ? '링크를 복사했습니다.' : '복사 실패 — 링크를 길게 눌러 복사하세요:\n' + url); }
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(url).then(function () { done(true); }, function () { done(false); });
+  } else {
+    try {
+      var ta = document.createElement('textarea');
+      ta.value = url; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      var ok = document.execCommand('copy');
+      document.body.removeChild(ta);
+      done(ok);
+    } catch (e) { done(false); }
+  }
+}
+
 function renderOrderSuccess(res, file) {
   var counts = res.counts || { ok: 1, fail: 0, total: 1 };
   var isRev = (res.revision || 0) > 0;
@@ -913,6 +967,7 @@ function renderOrderSuccess(res, file) {
     '<div class="os-title">' + (isRev ? '수정된 주문서가 접수되었습니다' : '주문이 접수되었습니다') + '</div>'+
     '<div class="os-sub">' + (isRev ? '수정 내용이 담당자에게 전달되었습니다.' : '아래 주문번호를 복사해 두세요. 담당자가 확인 후 연락드립니다.') + '</div>'+
     orderNoBoxHtml(res.orderNo) +
+    pickBoxHtml(res.pickUrl) +
     '<div class="os-status">'+statusHtml+'<br>첨부파일: '+esc(file.name)+(lastMatchFile ? ' + ' + esc(lastMatchFile.name) : '')+' (ezadmin 업로드용)</div>'+
     '<div class="os-actions">'+
       (counts.fail > 0 ? '<button class="os-dl" onclick="retryOrderMail()">🔄 다시 발송</button>' : '')+
@@ -924,6 +979,7 @@ function renderOrderSuccess(res, file) {
   '</div>';
 
   document.getElementById('orderPreviewContent').innerHTML = html;
+  renderPickQr(res.pickUrl);
 }
 
 // ============ 초안 저장 ============
@@ -985,6 +1041,7 @@ function renderDraftSaved(res) {
     '<div class="os-title">주문을 보류했습니다</div>'+
     '<div class="os-sub">아직 <b>발송 전</b>입니다. 주문내역에서 언제든 발송하거나 수정할 수 있습니다.</div>'+
     orderNoBoxHtml(res.orderNo) +
+    pickBoxHtml(res.pickUrl) +
     '<div class="os-status">주문번호만 먼저 저장(보류)되었습니다. 담당자에게는 아직 전송되지 않았습니다.</div>'+
     '<div class="os-actions">'+
       '<button class="os-dl" onclick="sendSavedDraft()">📧 지금 발송하기</button>'+
@@ -993,6 +1050,7 @@ function renderDraftSaved(res) {
     '</div>'+
   '</div>';
   document.getElementById('orderPreviewContent').innerHTML = html;
+  renderPickQr(res.pickUrl);
 }
 
 function copyOrderNo() {

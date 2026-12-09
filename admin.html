@@ -629,7 +629,8 @@ function renderOrderThumbsLoaded(list) {
 }
 
 async function loadOrders() {
-  if (!API_URL || !adminToken()) return;
+  // 免로그인 링크(?k=)로도 주문 목록을 볼 수 있게 (서버는 alink 인증 허용)
+  if (!API_URL || (!adminToken() && !ApiClient.getAlink())) return;
   const tbody = document.getElementById('orderTable');
   tbody.innerHTML = '<tr class="loading-row"><td colspan="8">불러오는 중...</td></tr>';
   try {
@@ -655,6 +656,9 @@ async function loadOrders() {
       } else if (o.status !== '취소') {
         action = '<button class="btn btn-sm btn-success" data-order="' + esc(o.orderNo) + '" data-status="처리완료">✅ 처리완료</button>';
       }
+      const pickBtn = o.status === '취소' ? '' :
+        ' <button class="btn btn-sm btn-gray" data-pick="' + esc(o.orderNo) + '" data-url="' + esc(o.pickUrl || '') + '">🧾 피킹</button>';
+      action = pickBtn + ' ' + action;
       return '<tr>' +
         '<td class="code">' + esc(o.orderNo) + '</td>' +
         '<td>' + esc(o.customerName) + '</td>' +
@@ -691,7 +695,23 @@ async function loadOrders() {
   }
 }
 
+// 피킹리스트 열기 (토큰 없으면 서버에서 발급) + 관리자 링크를 붙여 수량 조정 가능하게
+async function openPick(orderNo, pickUrl) {
+  let url = pickUrl || '';
+  if (!url) {
+    const d = await ApiClient.pick.link(orderNo);
+    if (!d || !d.success) { alert((d && d.error) || '피킹리스트 링크를 만들지 못했습니다'); return; }
+    url = d.pickUrl || '';
+  }
+  if (!url) { alert('피킹리스트 링크가 없습니다'); return; }
+  const k = ApiClient.getAlink ? ApiClient.getAlink() : '';
+  if (k) url += (url.indexOf('?') >= 0 ? '&' : '?') + 'k=' + encodeURIComponent(k);
+  window.open(url, '_blank', 'noopener');
+}
+
 document.getElementById('orderTable').addEventListener('click', async function(e) {
+  const pickBtn = e.target.closest('button[data-pick]');
+  if (pickBtn) { openPick(pickBtn.getAttribute('data-pick'), pickBtn.getAttribute('data-url')); return; }
   const btn = e.target.closest('button[data-order]');
   if (!btn) return;
   const orderNo = btn.getAttribute('data-order');
