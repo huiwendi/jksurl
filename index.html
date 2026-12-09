@@ -409,7 +409,8 @@ function renderGrid() {
   var html = '<div class="grid">';
   html += filteredGroups.map(function(g) {
     var totalStock = g.options.reduce(function(s,o){return s+o.stock;},0);
-    var stockDot = totalStock===0?'⚫':totalStock<=20?'🟡':'🟢';
+    // 재고 수치는 고객에게 보여주지 않는다 (있음/품절만)
+    var stockDot = totalStock===0?'⚫':'🟢';
     var imgHtml = g.image
       ? '<img class="card-img" src="'+esc(g.image)+'" loading="lazy" onerror="this.className=\'card-img placeholder\';this.textContent=\'📷\'">'
       : '<div class="card-img placeholder">📷</div>';
@@ -434,6 +435,7 @@ function openModal(name) {
   if (!g) return;
   currentModalGroup = g;
   var totalStock = g.options.reduce(function(s,o){return s+o.stock;},0);
+  var totalDot = totalStock===0?'⚫':'🟢';
   var imgHtml = g.image
     ? '<img class="modal-img" src="'+esc(g.image)+'" onerror="this.className=\'modal-img placeholder\';this.textContent=\'📷\'">'
     : '<div class="modal-img placeholder">📷</div>';
@@ -441,12 +443,12 @@ function openModal(name) {
   var html = '<div class="modal-top">'+imgHtml+'<div class="modal-header">'+
     '<div class="modal-name">'+esc(g.name)+'</div>'+
     (g.code?'<div class="modal-barcode">대표코드: '+esc(g.code)+'</div>':'')+
-    '<div class="modal-total-stock">총 재고 '+totalStock.toLocaleString()+'개</div>'+
+    '<div class="modal-total-stock">'+totalDot+' '+(totalStock>0?'있음':'품절')+'</div>'+
   '</div></div><div class="opt-list">';
 
   g.options.forEach(function(o, idx) {
     var sc = o.stock===0?'none':'has';
-    var stockDot = o.stock===0?'⚫':o.stock<=20?'🟡':'🟢';
+    var stockDot = o.stock===0?'⚫':'🟢';
     var optImgHtml = o.image?'<img class="opt-img" src="'+esc(o.image)+'" loading="lazy" onerror="this.style.display=\'none\'">':'';
 
     html += '<div class="opt-item">'+
@@ -486,7 +488,7 @@ function addOptToCart(btn, name, idx) {
   var exist = cart.findIndex(function(c) { return c.name===name && c.optName===o.optName; });
   var cartQty = exist>=0 ? cart[exist].qty : 0;
   if(cartQty + qty > o.stock) {
-    alert('재고('+o.stock.toLocaleString()+'개)를 초과할 수 없습니다');
+    alert('재고 수량을 초과할 수 없습니다');
     return;
   }
 
@@ -542,7 +544,7 @@ function cartQty(idx, delta) {
   // 先检查上限再检查下限，避免库存0时数量变成0
   var newQty = c.qty + delta;
   if (newQty > max) {
-    alert('재고('+max.toLocaleString()+'개)를 초과할 수 없습니다');
+    alert('재고 수량을 초과할 수 없습니다');
     c.qty = max;
   } else if (newQty < 1) {
     c.qty = 1;
