@@ -74,8 +74,6 @@ table.pk td.act b{font-size:15px;font-weight:900;color:#16202e}
 table.pk td.act.adjusted b{color:#c0341f}
 table.pk tr.short{background:#fffbe8}
 table.pk tr.short td.act{border-left:2px solid #f0c36d}
-.stk{display:block;font-size:10px;color:#a0392f;font-weight:800;margin-top:1px;white-space:nowrap}
-.stk.ok{color:#7b8a9c;font-weight:700}
 .qin{width:56px;padding:6px 4px;border:1.5px solid #cbd5e1;border-radius:7px;font-size:15px;font-weight:800;text-align:center;font-family:inherit}
 .qin:focus{outline:none;border-color:#2d6a9f;background:#f4f9ff}
 
@@ -280,7 +278,7 @@ html.no-bc svg.barcode{display:none}
         ' — <b>실발송 합계 ' + num(d.actualQty) + '개</b>' + (num(d.actualQty) < num(d.totalQty) ? ' (주문 ' + num(d.totalQty) + '개)' : '') + '</div>';
     }
     if (num(d.noLocation) > 0) {
-      out += '<div class="alert a-warn">위치 미지정 ' + num(d.noLocation) + '종은 목록 맨 아래에 있습니다. (재고표에 로케이션이 없음)</div>';
+      out += '<div class="alert a-warn">위치 미지정 ' + num(d.noLocation) + '종은 목록 맨 아래에 있습니다. (창고 위치 정보가 없음)</div>';
     }
     if (o.memo) out += '<div class="alert a-info">배송메모: ' + esc(o.memo) + '</div>';
     return out;
@@ -308,7 +306,7 @@ html.no-bc svg.barcode{display:none}
         if (state.editing) {
           actCell = '<input class="qin" data-key="' + esc(l.key) + '" value="' + act + '" inputmode="numeric" pattern="[0-9]*">';
         } else {
-          actCell = '<b>' + act + '</b>' + stockNote(l, act);
+          actCell = '<b>' + act + '</b>';
         }
         out += '<tr class="' + (short ? 'short' : '') + '">' +
           '<td class="seq">' + l.seq + '</td>' +
@@ -325,13 +323,6 @@ html.no-bc svg.barcode{display:none}
     }
     return out;
   }
-  function stockNote(l, act) {
-    if (l.stock == null) return '';
-    if (num(l.stock) <= 0) return '<span class="stk">재고 0</span>';
-    if (num(l.stock) < act) return '<span class="stk">재고 ' + num(l.stock) + '</span>';
-    return '<span class="stk ok">재고 ' + num(l.stock) + '</span>';
-  }
-
   function tableHtml(d) {
     return '<div class="table-view"><table class="pk">' +
       '<colgroup>' +
@@ -370,7 +361,7 @@ html.no-bc svg.barcode{display:none}
             '<div class="pc-main">' +
               '<div class="pc-name">' + esc(l.name) + '</div>' +
               '<div class="pc-opt">' + esc(l.option || '-') + '</div>' +
-              '<div class="pc-bc">' + esc(l.barcode || '-') + (l.stock != null && num(l.stock) < act ? ' · <b style="color:#a0392f">재고 ' + num(l.stock) + '</b>' : '') + '</div>' +
+              '<div class="pc-bc">' + esc(l.barcode || '-') + '</div>' +
             '</div>' +
             qtyBlock +
           '</div>' +
