@@ -11,5 +11,7 @@ var CONFIG = {
   API_KEY: 'jksurl-customer-2025',
   // 재고 목록 전용: 자체 서버(서울) 직결. 실패하면 자동으로 GAS 로 폴백.
   //   비워 두면 예전처럼 GAS 만 쓴다.
-  INV_URL: 'https://jks.jks2000.top/jksapi/inventory'
+  INV_URL: 'https://jks.jks2000.top/jksapi/inventory',
+  // 주문 목록/상세 미러(읽기 전용). 실패하면 자동으로 GAS 로 폴백.
+  ORD_URL: 'https://jks.jks2000.top/jksapi'
 };

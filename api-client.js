@@ -252,17 +252,56 @@ var ApiClient = (function() {
     },
     // 주문 관리
     orders: async function() {
-      return await post(adminBody({ action: 'admin_orders_list' }));
+      // 1) 자체 서버 미러(빠름) → 2) GAS 폴백
+      var base = (typeof CONFIG !== 'undefined' && CONFIG.ORD_URL) ? CONFIG.ORD_URL : '';
+      if (base) {
+        try {
+          var r = await fetch(base + '/orders?_=' + Date.now(), { cache: 'no-store' });
+          var d = await safeJson(r);
+          if (d && d.success && Array.isArray(d.orders)) { d._source = 'server'; return d; }
+        } catch (e) {}
+      }
+      var g = await post(adminBody({ action: 'admin_orders_list' }));
+      if (g) g._source = 'gas';
+      return g;
+    },
+    // 관리자 변경 후 미러 즉시 갱신 (UI 상태 일치)
+    refreshMirror: async function() {
+      var base = (typeof CONFIG !== 'undefined' && CONFIG.ORD_URL) ? CONFIG.ORD_URL : '';
+      if (!base) return null;
+      try { return await (await fetch(base + '/refresh?_=' + Date.now(), { cache: 'no-store' })).json(); } catch (e) { return null; }
     },
     // 주문 목록 + 앞쪽 N건 품목을 한 번에 (구버전 백엔드면 실패 → 호출측이 기존 방식으로 폴백)
     ordersBundle: async function(limit) {
-      return await post(adminBody({ action: 'admin_orders_bundle', limit: limit || 15 }));
+      var lim = limit || 15;
+      var base = (typeof CONFIG !== 'undefined' && CONFIG.ORD_URL) ? CONFIG.ORD_URL : '';
+      if (base) {
+        try {
+          var r = await fetch(base + '/orders?items=' + lim + '&_=' + Date.now(), { cache: 'no-store' });
+          var d = await safeJson(r);
+          if (d && d.success && Array.isArray(d.orders)) { d._source = 'server'; return d; }
+        } catch (e) {}
+      }
+      var g = await post(adminBody({ action: 'admin_orders_bundle', limit: lim }));
+      if (g) g._source = 'gas';
+      return g;
     },
     setOrderStatus: async function(orderNo, status) {
       return await post(adminBody({ action: 'admin_order_status', orderNo: orderNo, status: status }));
     },
     orderDetail: async function(orderNo) {
-      return await post(adminBody({ action: 'admin_order_detail', orderNo: orderNo }));
+      // 서버 미러 우선 (빠름) → GAS 폴백
+      var base = (typeof CONFIG !== 'undefined' && CONFIG.ORD_URL) ? CONFIG.ORD_URL : '';
+      if (base) {
+        try {
+          var r = await fetch(base + '/order?no=' + encodeURIComponent(orderNo) + '&_=' + Date.now(), { cache: 'no-store' });
+          var d = await safeJson(r);
+          if (d && d.success && d.order) { d._source = 'server'; return d; }
+        } catch (e) {}
+      }
+      var g = await post(adminBody({ action: 'admin_order_detail', orderNo: orderNo }));
+      if (g) g._source = 'gas';
+      return g;
     },
     // 주문 품목 수정 (관리자 직접 삭제/추가/수량변경). customer 넘기면 수령자 정보도 같이 저장
     setOrderItems: async function(orderNo, items, customer) {

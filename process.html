@@ -255,6 +255,7 @@ async function setStatus(no, status) {
     var o = allOrders.find(function(x) { return x.orderNo === no; });
     if (o) o.status = status;
     render();
+    if (ApiClient.admin.refreshMirror) ApiClient.admin.refreshMirror().catch(function () {});
     toast('변경되었습니다');
   } else toast((res && res.error) || '변경 실패');
 }

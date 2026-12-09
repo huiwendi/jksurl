@@ -846,6 +846,8 @@ document.getElementById('orderTable').addEventListener('click', async function(e
     const o = lastOrders.find(x => x.orderNo === orderNo);
     if (o) o.status = status;
     renderOrderTable(lastOrders);
+    // 서버 미러도 맞춰준다(백그라운드, 실패 무시)
+    if (ApiClient.admin.refreshMirror) ApiClient.admin.refreshMirror().catch(function () {});
   } else {
     alert((d && d.error) || '변경 실패');
     btn.disabled = false;
