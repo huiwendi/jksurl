@@ -444,7 +444,7 @@ function renderGrid() {
     // 재고 수치는 고객에게 보여주지 않는다 (있음/품절만)
     var stockDot = totalStock===0?'⚫':'🟢';
     var imgHtml = g.image
-      ? '<img class="card-img" '+ProductImages.imgAttrs(g.image, 'loading="lazy" onerror="this.className=\'card-img placeholder\';this.textContent=\'📷\'"')+'>'
+      ? '<img class="card-img" '+ProductImages.imgAttrs(g.image, 'loading="lazy"', groupBarcode(g))+'>'
       : '<div class="card-img placeholder">📷</div>';
 
     return '<div class="card" data-name="' + esc(g.name) + '">'+
@@ -459,6 +459,16 @@ function renderGrid() {
   area.innerHTML = html;
 }
 
+// 상품 그룹 대표 바코드 (R2 고화질 이미지 조회용)
+function groupBarcode(g) {
+  if (!g || !g.options) return '';
+  for (var i = 0; i < g.options.length; i++) {
+    var b = String(g.options[i].barcode || '').trim();
+    if (b) return b;
+  }
+  return '';
+}
+
 // ============ 弹窗 ============
 var currentModalGroup = null;
 
@@ -469,7 +479,7 @@ function openModal(name) {
   var totalStock = g.options.reduce(function(s,o){return s+o.stock;},0);
   var totalDot = totalStock===0?'⚫':'🟢';
   var imgHtml = g.image
-    ? '<img class="modal-img" '+ProductImages.imgAttrs(g.image, 'onerror="this.className=\'modal-img placeholder\';this.textContent=\'📷\'"')+'>'
+    ? '<img class="modal-img" '+ProductImages.imgAttrs(g.image, '', groupBarcode(g))+'>'
     : '<div class="modal-img placeholder">📷</div>';
 
   var html = '<div class="modal-top">'+imgHtml+'<div class="modal-header">'+
@@ -481,7 +491,7 @@ function openModal(name) {
   g.options.forEach(function(o, idx) {
     var sc = o.stock===0?'none':'has';
     var stockDot = o.stock===0?'⚫':'🟢';
-    var optImgHtml = o.image?'<img class="opt-img" '+ProductImages.imgAttrs(o.image,'loading="lazy" onerror="this.style.display=\'none\'"')+'>':'';
+    var optImgHtml = o.image?'<img class="opt-img" '+ProductImages.imgAttrs(o.image,'loading="lazy"',o.barcode)+'>':'';
 
     html += '<div class="opt-item">'+
       optImgHtml+

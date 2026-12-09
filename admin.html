@@ -591,12 +591,14 @@ function paintOrderThumbs(no) {
     var tip = esc(it.name + (it.optName ? ' / ' + it.optName : '') + ' ×' + (it.qty || 0));
     if (!url) return '<span class="t ph" title="' + tip + '">📷</span>';
     var attr = url.replace(/"/g, '&quot;');
-    var sm = ProductImages.thumb ? ProductImages.thumb(url) : url;
-    var smAttr = sm.replace(/"/g, '&quot;');
-    // 목록 썸네일은 작게 보이므로 R2 썸네일 우선, 실패 시 원본
-    var fb = sm !== url ? ' onerror="this.onerror=null;this.src=\'' + attr + '\'"' : " onerror=\"this.parentNode.style.display='none'\"";
+    // 600px(고화질) → 240px → 원본 순 자동 강등
+    var chain = ProductImages.chain ? ProductImages.chain(url, it.barcode) : [url];
+    var rest = chain.slice(1).map(function (x) { return x.replace(/"/g, '&quot;'); }).join('|');
+    var fb = rest
+      ? ' data-fallback="' + rest + '" onerror="if(this.dataset.fallback){var a=this.dataset.fallback.split(\'|\');this.src=a.shift();this.dataset.fallback=a.join(\'|\');}else{this.onerror=null;this.parentNode.style.display=\'none\';}"'
+      : " onerror=\"this.parentNode.style.display='none'\"";
     return '<a class="t" href="' + attr + '" target="_blank" rel="noopener" title="' + tip + '">' +
-      '<img src="' + smAttr + '" alt="" loading="lazy"' + fb + '></a>';
+      '<img src="' + chain[0].replace(/"/g, '&quot;') + '" alt="" loading="lazy"' + fb + '></a>';
   }).join('') + (rest > 0 ? '<span class="t more" title="나머지 ' + rest + '종">+' + rest + '</span>' : '');
 }
 

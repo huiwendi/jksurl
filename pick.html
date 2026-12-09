@@ -195,9 +195,9 @@ html.no-bc svg.barcode{display:none}
   if (qs.get('bc') === '0') document.documentElement.classList.add('no-bc');   // ?bc=0 → 바코드 숨김
 
   // 이미지: 무거운 원본이면 R2 썸네일, 실패하면 원본 (ProductImages 공통 규칙)
-  function imgTag(url, cls, extra) {
+  function imgTag(url, cls, extra, barcode) {
     var attrs = (typeof ProductImages !== 'undefined' && ProductImages.imgAttrs)
-      ? ProductImages.imgAttrs(url, extra || '')
+      ? ProductImages.imgAttrs(url, extra || '', barcode)
       : 'src="' + esc(url) + '"' + (extra ? ' ' + extra : '');
     return '<img' + (cls ? ' class="' + cls + '"' : '') + ' ' + attrs + ' alt="">';
   }
@@ -320,7 +320,7 @@ html.no-bc svg.barcode{display:none}
           '<td class="seq">' + l.seq + '</td>' +
           '<td class="chk"><span class="box"></span></td>' +
           '<td class="loc">' + (l.location ? '<b>' + esc(l.location) + '</b>' : '<span class="noloc">—</span>') + '</td>' +
-          '<td class="ph">' + (l.image ? imgTag(l.image, '', 'loading="eager" decoding="async"') : '<span class="noph">📷</span>') + '</td>' +
+          '<td class="ph">' + (l.image ? imgTag(l.image, '', 'loading="eager" decoding="async"', l.barcode) : '<span class="noph">📷</span>') + '</td>' +
           '<td class="bc"><svg class="barcode" data-code="' + esc(l.barcode) + '"></svg><span class="bctext">' + esc(l.barcode || '-') + '</span></td>' +
           '<td class="nm">' + esc(l.name) + '</td>' +
           '<td class="opt"><b>' + esc(l.option || '-') + '</b></td>' +
@@ -365,7 +365,7 @@ html.no-bc svg.barcode{display:none}
             '<span class="pc-seq">' + l.seq + ' / ' + num(d.itemCount) + '</span>' +
           '</div>' +
           '<div class="pc-row">' +
-            (l.image ? imgTag(l.image, 'pc-img', 'loading="eager" decoding="async"') : '<div class="pc-noph">📷</div>') +
+            (l.image ? imgTag(l.image, 'pc-img', 'loading="eager" decoding="async"', l.barcode) : '<div class="pc-noph">📷</div>') +
             '<div class="pc-main">' +
               '<div class="pc-name">' + esc(l.name) + '</div>' +
               '<div class="pc-opt">' + esc(l.option || '-') + '</div>' +

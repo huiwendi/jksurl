@@ -80,11 +80,18 @@ var ProductImages = (function () {
     return _promise;
   }
 
-  // ============ 缩略图缓存（R2） ============
-  // 大图（pstatic / 自家 R2 / ezadmin）原图 90~400KB、每张约 1 秒；
-  // 已离线生成 240px WebP 缩略图放到 https://img.jks2000.top/skuimge/th/<base64url(url)>.webp
-  // 加载失败自动回落原图（onerror），所以新图没缩略图也不会坏。
-  var THUMB_BASE = 'https://img.jks2000.top/skuimge/th/';
+  // ============ 图片清晰度 & 缓存（R2） ============
+  // 实测三类图源（2026-12-10）：
+  //   · cafe24  /web/product/tiny/  →  只有 100×100！（源头就小，放大必糊）
+  //   · pstatic / 自家R2 原图       →  90~400KB，清晰但慢
+  //   · 自家 R2 skuimge/<바코드>.jpg →  2100/2536 = 82.8% 有高清大图（中位 100KB）
+  // 所以优先级：
+  //   ① R2 高清缩略图（按条码，600px WebP，约 30KB）← 最清晰且快
+  //   ② 上面的 URL 缩略图（240px，按 URL 的 base64）
+  //   ③ 原图
+  // 任何一级 404 都自动降级，不会坏。
+  var THUMB_BASE = 'https://img.jks2000.top/skuimge/th/';       // 240px（按 URL）
+  var HQ_BASE = 'https://img.jks2000.top/skuimge/th600/';        // 600px（按条码）
   var HEAVY_HOSTS = ['shop-phinf.pstatic.net', 'img.jks2000.top', 'ka01.ezadmin.co.kr', 'jks898.x.ddnsto.com'];
 
   function isHeavy(url) {
@@ -106,13 +113,35 @@ var ProductImages = (function () {
     var k = b64url(url);
     return k ? (THUMB_BASE + k + '.webp') : url;
   }
-  // <img> 속성 문자열: src=썸네일, data-full=원본, onerror 回落
-  function imgAttrs(url, extra) {
+  // 600px 高清版（按条码）——R2 上有就以它为准
+  function hqThumb(barcode) {
+    var b = String(barcode || '').trim();
+    if (!b) return '';
+    if (!/^R-\d{3,5}$/i.test(b)) return '';
+    return HQ_BASE + b.toUpperCase() + '.webp';
+  }
+
+  // 三级回落链：hq(600px) → th(240px) → 原图
+  function chain(url, barcode) {
+    var out = [];
+    var hq = hqThumb(barcode);
+    if (hq) out.push(hq);
     var t = thumb(url);
+    if (t && out.indexOf(t) < 0) out.push(t);
+    if (url && out.indexOf(url) < 0) out.push(url);
+    return out;
+  }
+
+  var _esc = function (s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/"/g, '&quot;'); };
+
+  // <img> 属性：按回落链生成 src + data-fallback（onerror 依次降级）
+  function imgAttrs(url, extra, barcode) {
+    var list = chain(url, barcode);
+    if (!list.length) return 'src=""' + (extra ? ' ' + extra : '');
+    var rest = list.slice(1).map(_esc).join('|');
     var e = extra ? (' ' + extra) : '';
-    if (t === url) return 'src="' + url.replace(/"/g, '&quot;') + '"' + e;
-    return 'src="' + t.replace(/"/g, '&quot;') + '" data-full="' + url.replace(/"/g, '&quot;') + '"' +
-      ' onerror="this.onerror=null;this.src=this.dataset.full"' + e;
+    var fbk = rest ? ' data-fallback="' + rest + '" onerror="if(this.dataset.fallback){var a=this.dataset.fallback.split(\'|\');this.src=a.shift();this.dataset.fallback=a.join(\'|\');}else{this.onerror=null;}"' : '';
+    return 'src="' + _esc(list[0]) + '"' + fbk + e;
   }
 
   function urlFor(it, map) {
@@ -152,14 +181,16 @@ var ProductImages = (function () {
         if (!url) return;
         var img = t.querySelector('img');
         if (img) {
-          // 목록·상세는 작게 보이므로 썸네일 우선, 실패하면 원본
-          var sm = thumb(url);
+          // 600px(고화질) → 240px → 원본 순으로 자동 강등
+          var list = chain(url, t.getAttribute('data-bc'));
           img.onload = function () { t.classList.add('ok'); };
+          var step = 0;
           img.onerror = function () {
-            if (sm !== url && img.src.indexOf(sm.slice(-24)) >= 0) { img.src = url; return; }
+            step++;
+            if (step < list.length) { img.src = list[step]; return; }
             t.classList.remove('ok');
           };
-          img.src = sm;
+          img.src = list[0] || url;
         }
         // 원본 크게 보기 링크는 원본 URL 유지
         t.setAttribute('href', url);
@@ -171,6 +202,7 @@ var ProductImages = (function () {
 
   return {
     load: load, prime: prime, urlFor: urlFor, normOpt: normOpt, fill: fill,
-    thumb: thumb, imgAttrs: imgAttrs, isHeavy: isHeavy, THUMB_BASE: THUMB_BASE
+    thumb: thumb, imgAttrs: imgAttrs, isHeavy: isHeavy, hqThumb: hqThumb, chain: chain,
+    THUMB_BASE: THUMB_BASE, HQ_BASE: HQ_BASE
   };
 })();
