@@ -5,7 +5,7 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>상품 선택기</title>
-<script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
+<script src="vendor/xlsx.full.min.js"></script>
 <style>
 *{margin:0;padding:0;box-sizing:border-box}
 body{font-family:'Malgun Gothic','Apple SD Gothic Neo',sans-serif;background:#f5f5f5;color:#333}
@@ -306,25 +306,56 @@ let groups = [];
 let filteredGroups = [];
 let cart = [];
 
-// ============ 从 Google Sheets 加载库存 ============
+// ============ 재고 로드 (캐시 우선) ============
+// 636KB 를 매번 받으면 느리다. localStorage 에 10분 캐시 → 두 번째부터 즉시 표시 후
+// 백그라운드로 갱신(화면은 이미 떠 있음).
+var INV_CACHE_KEY = 'jks_inv_cache_v1';
+var INV_CACHE_TTL = 10 * 60 * 1000;   // 10분
+
+function readInvCache() {
+  try {
+    var raw = localStorage.getItem(INV_CACHE_KEY);
+    if (!raw) return null;
+    var o = JSON.parse(raw);
+    if (!o || !o.ts || !o.groups || !o.groups.length) return null;
+    if (Date.now() - o.ts > INV_CACHE_TTL) return null;
+    return o.groups;
+  } catch (e) { return null; }
+}
+function writeInvCache(gs) {
+  try { localStorage.setItem(INV_CACHE_KEY, JSON.stringify({ ts: Date.now(), groups: gs })); } catch (e) {}
+}
+
+function applyGroups(gs, fromCache) {
+  groups = gs;
+  filteredGroups = [...groups];
+  document.getElementById('topInfo').innerHTML = '<span class="green">●</span> ' +
+    (fromCache ? '재고 데이터 (캐시)' : '서버 데이터 로드됨');
+  document.getElementById('searchSticky').style.display = 'flex';
+  filterAndSort();
+}
+
 async function autoLoad() {
   ApiClient.init(); // config.js 의 CONFIG(API_URL, API_KEY) 사용
   renderSkeletons();
   loadOrderConfig();
+
+  // 1) 캐시가 있으면 먼저 그린다 (체감 0초)
+  var cached = readInvCache();
+  if (cached) applyGroups(cached, true);
+
+  // 2) 서버에서 최신 받기 — 캐시가 있으면 조용히 갱신
   try {
     var data = await ApiClient.inventory.getGroups();
-    if (data.success && data.groups && data.groups.length > 0) {
-      groups = data.groups;
-      filteredGroups = [...groups];
-      document.getElementById('topInfo').innerHTML = '<span class="green">●</span> 서버 데이터 로드됨';
-      document.getElementById('searchSticky').style.display = 'flex';
-      filterAndSort();
-    } else {
+    if (data && data.success && data.groups && data.groups.length > 0) {
+      writeInvCache(data.groups);
+      applyGroups(data.groups, false);
+    } else if (!cached) {
       showEmpty('서버에서 데이터를 불러오지 못했습니다');
     }
   } catch(e) {
     console.log('서버 로드 실패:', e);
-    showEmpty('서버 연결 실패. 네트워크 상태를 확인해주세요');
+    if (!cached) showEmpty('서버 연결 실패. 네트워크 상태를 확인해주세요');
   }
 }
 
@@ -957,6 +988,9 @@ function copyPickLink(url) {
 }
 
 function renderOrderSuccess(res, file) {
+  // 주문 후 재고가 줄었을 수 있으니 캐시 폐기 (다음 방문에 새로 받는다)
+  try { localStorage.removeItem(INV_CACHE_KEY); } catch (e) {}
+
   var counts = res.counts || { ok: 1, fail: 0, total: 1 };
   var isRev = (res.revision || 0) > 0;
   var statusHtml = counts.fail > 0

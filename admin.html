@@ -621,7 +621,15 @@ async function hydrateOrderThumbs(list, start, onProgress) {
 }
 
 function renderOrderThumbsLoaded(list) {
-  list.forEach(function(o) { if (orderThumbs.has(o.orderNo)) paintOrderThumbs(o.orderNo); });
+  // 번들로 품목을 받아왔어도 이미지 매핑(ProductImages)은 아직 안 떴을 수 있다
+  if (bundleItemsLoaded) {
+    ProductImages.load().then(function () {
+      list.forEach(function(o) { if (orderThumbs.has(o.orderNo)) paintOrderThumbs(o.orderNo); });
+    }).catch(function () {});
+  } else {
+    list.forEach(function(o) { if (orderThumbs.has(o.orderNo)) paintOrderThumbs(o.orderNo); });
+  }
+  if (bundleItemsLoaded) return;   // 번들로 이미 받았다 — 개별 호출 없음
   var nos = list.slice(0, THUMB_AUTO)
     .filter(function(o) { return (o.itemCount || 0) > 0 && !orderThumbs.has(o.orderNo); })
     .map(function(o) { return o.orderNo; });
@@ -629,6 +637,7 @@ function renderOrderThumbsLoaded(list) {
 }
 
 var lastOrders = [];
+var bundleItemsLoaded = false;   // 이번 로드에서 품목까지 한 번에 받았는지
 
 function orderRowHtml(o) {
   const dispStatus = (o.status === '발송됨' && o.revision > 0) ? '수정 검토' : o.status;
@@ -693,13 +702,21 @@ async function loadOrders() {
   tbody.innerHTML = '<tr class="loading-row"><td colspan="8">불러오는 중...</td></tr>';
   try {
     ensurePickSupport();
-    const d = await ApiClient.admin.orders();
+    // 1회 호출로 목록+썸네일용 품목까지 (구버전 백엔드는 번들 실패 → 기존 방식)
+    let d = null;
+    try { d = await ApiClient.admin.ordersBundle(THUMB_AUTO); } catch (e) { d = null; }
+    if (!d || !d.success) d = await ApiClient.admin.orders();
     if (!d || !d.success) {
       tbody.innerHTML = '<tr class="empty"><td colspan="8">불러오기 실패: ' + esc((d && d.error) || '') + '</td></tr>';
       return;
     }
     const list = d.orders || [];
     lastOrders = list;
+    // 번들에 품목이 같이 오면 썸네일 개별 호출을 아예 하지 않는다
+    if (d.items && typeof d.items === 'object') {
+      Object.keys(d.items).forEach(function (no) { orderThumbs.set(no, d.items[no] || []); });
+      bundleItemsLoaded = true;
+    }
     document.getElementById('orderTotalInfo').textContent = '총 ' + list.length + '건';
     renderOrderTable(list);
   } catch(e) {

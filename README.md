@@ -37,7 +37,7 @@
 - **수량 조정（缺货）**：只有带 `&k=<alink>` 的管理链接出现「✏️ 수량 조정」。只写 `pick_adj_json`（`{items:{바코드:{q,note}},at,by}`），**不改** `items_json` / 已发邮件附件 / ezadmin 数据 / 金额；客户「주문내역」显示「실발송 N」
 - **打印**：A4 竖版，`@page margin 10mm`，表头跨页重复、行不跨页；条码用矢量 Code128（40×8mm）；右上角 QR 指回本页
 - **隐私**：接口不返回地址/电话，只返回订单号、客户名、品项
-- **前端**：`vendor/qrcode.js`、`vendor/jsbarcode.min.js`（本地库，不走 CDN）
+- **前端**：`vendor/qrcode.js`、`vendor/jsbarcode.min.js`、`vendor/xlsx.full.min.js`（本地库，不走 CDN）
 - **需要后端** `API_VERSION = 2026-12-09-pick-1`；未部署时下单页不显示拣货单入口（`pickUrl` 为空），不影响现有下单
 
 ## 二、下单流程（2026-11 改版后）

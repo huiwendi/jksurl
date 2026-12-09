@@ -250,6 +250,10 @@ var ApiClient = (function() {
     orders: async function() {
       return await post(adminBody({ action: 'admin_orders_list' }));
     },
+    // 주문 목록 + 앞쪽 N건 품목을 한 번에 (구버전 백엔드면 실패 → 호출측이 기존 방식으로 폴백)
+    ordersBundle: async function(limit) {
+      return await post(adminBody({ action: 'admin_orders_bundle', limit: limit || 15 }));
+    },
     setOrderStatus: async function(orderNo, status) {
       return await post(adminBody({ action: 'admin_order_status', orderNo: orderNo, status: status }));
     },
