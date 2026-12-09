@@ -236,7 +236,25 @@ html.no-bc svg.barcode{display:none}
       showError('링크가 올바르지 않습니다.', '주소의 t= 값(32자리)이 빠졌거나 잘못되었습니다. 주문 안내 메일의 링크를 다시 열어주세요.');
       return;
     }
-    ApiClient.pick.get(TOKEN).then(function (d) {
+    // 1) 자체 서버(빠름) → 2) GAS 폴백
+    var base = (typeof CONFIG !== 'undefined' && CONFIG.ORD_URL) ? CONFIG.ORD_URL : '';
+    var loadFromServer = function () {
+      if (!base) return Promise.reject(new Error('no server url'));
+      var ctl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+      var timer = ctl ? setTimeout(function () { ctl.abort(); }, 6000) : null;
+      return fetch(base + '/pick?t=' + encodeURIComponent(TOKEN) + '&_=' + Date.now(),
+        { cache: 'no-store', signal: ctl ? ctl.signal : undefined })
+        .then(function (r) {
+          if (timer) clearTimeout(timer);
+          return r.json();
+        })
+        .then(function (d) {
+          if (!d || !d.success) throw new Error((d && d.error) || 'server pick failed');
+          return d;
+        });
+    };
+
+    loadFromServer().catch(function () { return ApiClient.pick.get(TOKEN); }).then(function (d) {
       if (!d || !d.success) {
         var errMsg = String((d && d.error) || '');
         if (/unknown action/i.test(errMsg)) {
