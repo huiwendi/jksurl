@@ -221,6 +221,10 @@ var ApiClient = (function() {
     // 주문번호로 링크 발급/조회 (기존 주문에 토큰이 없을 때)
     link: async function(orderNo) {
       return await post(adminBody({ action: 'pick_link', orderNo: orderNo }));
+    },
+    // 옛 주문 전체에 링크 일괄 발급 (한 번만)
+    backfill: async function() {
+      return await post(adminBody({ action: 'pick_tokens_backfill' }));
     }
   };
 

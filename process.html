@@ -543,20 +543,41 @@ function ensurePickSupport() {
   });
 }
 
-// ⚠️ 토큰 발급을 await 한 뒤 window.open 하면 팝업이 막혀 "아무 반응 없음"이 된다.
-//    클릭 이벤트 안에서 빈 창을 먼저 열고, 발급이 끝나면 그 창을 이동시킨다.
+// 피킹리스트 열기.
+//  ① 이미 링크(pick_token)가 있으면 → 빈 창 없이 즉시 새 탭
+//  ② 옛 주문(토큰 없음)만 서버에서 발급 → 그동안 "준비 중" 화면
+function pickUrlWithK(url) {
+  var k = ApiClient.getAlink ? ApiClient.getAlink() : '';
+  if (!k) return url;
+  return url + (url.indexOf('?') >= 0 ? '&' : '?') + 'k=' + encodeURIComponent(k);
+}
+
+function pickLoadingHtml() {
+  return '<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>피킹리스트</title></head>' +
+    '<body style="margin:0;font-family:\'Malgun Gothic\',sans-serif;background:#eef1f5;display:flex;' +
+    'align-items:center;justify-content:center;height:100vh;color:#5b6b80">' +
+    '<div style="text-align:center"><div style="font-size:32px">🧾</div>' +
+    '<div style="margin-top:10px;font-size:14px">피킹리스트 준비 중…</div>' +
+    '<div style="margin-top:6px;font-size:11px;color:#95a3b3">이 주문은 링크를 새로 만드는 중입니다(1~2초)</div>' +
+    '</div></body></html>';
+}
+
 async function openPick(orderNo, pickUrl) {
-  var win = window.open('about:blank', '_blank');
+  if (pickUrl) {
+    var direct = window.open(pickUrlWithK(pickUrl), '_blank');
+    if (!direct) window.location.href = pickUrlWithK(pickUrl);
+    return;
+  }
+  var win = window.open('', '_blank');
+  if (win) { try { win.document.write(pickLoadingHtml()); win.document.close(); } catch (e) {} }
   try {
-    var url = pickUrl || '';
-    if (!url) {
-      var d = await ApiClient.pick.link(orderNo);
-      if (!d || !d.success) throw new Error(pickErrorText(d));
-      url = d.pickUrl || '';
-    }
+    var d = await ApiClient.pick.link(orderNo);
+    if (!d || !d.success) throw new Error(pickErrorText(d));
+    var url = d.pickUrl || '';
     if (!url) throw new Error('피킹리스트 링크가 없습니다');
-    var k = ApiClient.getAlink ? ApiClient.getAlink() : '';
-    if (k) url += (url.indexOf('?') >= 0 ? '&' : '?') + 'k=' + encodeURIComponent(k);
+    url = pickUrlWithK(url);
+    var o = (typeof allOrders !== 'undefined' ? allOrders : []).find(function (x) { return x.orderNo === orderNo; });
+    if (o) { o.pickUrl = d.pickUrl; o.pickToken = d.pickToken; }
     if (win && !win.closed) win.location.href = url;
     else window.location.href = url;
   } catch (err) {
