@@ -281,6 +281,7 @@ body{font-family:'Malgun Gothic','Apple SD Gothic Neo',sans-serif;background:#f5
 <script src="api-client.js"></script>
 <script src="vendor/qrcode.js"></script>
 <script src="matching.js?v=20261109"></script>
+<script src="product-images.js?v=20261210"></script>
 <script>
 // ===== 로그인 확인 =====
 (function(){
@@ -443,7 +444,7 @@ function renderGrid() {
     // 재고 수치는 고객에게 보여주지 않는다 (있음/품절만)
     var stockDot = totalStock===0?'⚫':'🟢';
     var imgHtml = g.image
-      ? '<img class="card-img" src="'+esc(g.image)+'" loading="lazy" onerror="this.className=\'card-img placeholder\';this.textContent=\'📷\'">'
+      ? '<img class="card-img" '+ProductImages.imgAttrs(g.image, 'loading="lazy" onerror="this.className=\'card-img placeholder\';this.textContent=\'📷\'"')+'>'
       : '<div class="card-img placeholder">📷</div>';
 
     return '<div class="card" data-name="' + esc(g.name) + '">'+
@@ -468,7 +469,7 @@ function openModal(name) {
   var totalStock = g.options.reduce(function(s,o){return s+o.stock;},0);
   var totalDot = totalStock===0?'⚫':'🟢';
   var imgHtml = g.image
-    ? '<img class="modal-img" src="'+esc(g.image)+'" onerror="this.className=\'modal-img placeholder\';this.textContent=\'📷\'">'
+    ? '<img class="modal-img" '+ProductImages.imgAttrs(g.image, 'onerror="this.className=\'modal-img placeholder\';this.textContent=\'📷\'"')+'>'
     : '<div class="modal-img placeholder">📷</div>';
 
   var html = '<div class="modal-top">'+imgHtml+'<div class="modal-header">'+
@@ -480,7 +481,7 @@ function openModal(name) {
   g.options.forEach(function(o, idx) {
     var sc = o.stock===0?'none':'has';
     var stockDot = o.stock===0?'⚫':'🟢';
-    var optImgHtml = o.image?'<img class="opt-img" src="'+esc(o.image)+'" loading="lazy" onerror="this.style.display=\'none\'">':'';
+    var optImgHtml = o.image?'<img class="opt-img" '+ProductImages.imgAttrs(o.image,'loading="lazy" onerror="this.style.display=\'none\'"')+'>':'';
 
     html += '<div class="opt-item">'+
       optImgHtml+

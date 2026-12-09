@@ -80,6 +80,41 @@ var ProductImages = (function () {
     return _promise;
   }
 
+  // ============ 缩略图缓存（R2） ============
+  // 大图（pstatic / 自家 R2 / ezadmin）原图 90~400KB、每张约 1 秒；
+  // 已离线生成 240px WebP 缩略图放到 https://img.jks2000.top/skuimge/th/<base64url(url)>.webp
+  // 加载失败自动回落原图（onerror），所以新图没缩略图也不会坏。
+  var THUMB_BASE = 'https://img.jks2000.top/skuimge/th/';
+  var HEAVY_HOSTS = ['shop-phinf.pstatic.net', 'img.jks2000.top', 'ka01.ezadmin.co.kr', 'jks898.x.ddnsto.com'];
+
+  function isHeavy(url) {
+    if (!url) return false;
+    for (var i = 0; i < HEAVY_HOSTS.length; i++) {
+      if (url.indexOf(HEAVY_HOSTS[i]) >= 0) return true;
+    }
+    return false;
+  }
+  function b64url(s) {
+    try {
+      return btoa(unescape(encodeURIComponent(s))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    } catch (e) { return ''; }
+  }
+  // 원본 URL → 실제로 <img src> 에 넣을 URL (썸네일이 있으면 썸네일)
+  function thumb(url) {
+    if (!url) return '';
+    if (!isHeavy(url)) return url;      // cafe24 tiny 는 이미 2~12KB
+    var k = b64url(url);
+    return k ? (THUMB_BASE + k + '.webp') : url;
+  }
+  // <img> 속성 문자열: src=썸네일, data-full=원본, onerror 回落
+  function imgAttrs(url, extra) {
+    var t = thumb(url);
+    var e = extra ? (' ' + extra) : '';
+    if (t === url) return 'src="' + url.replace(/"/g, '&quot;') + '"' + e;
+    return 'src="' + t.replace(/"/g, '&quot;') + '" data-full="' + url.replace(/"/g, '&quot;') + '"' +
+      ' onerror="this.onerror=null;this.src=this.dataset.full"' + e;
+  }
+
   function urlFor(it, map) {
     map = map || _map;
     if (!map || !map.u) return '';
@@ -117,10 +152,16 @@ var ProductImages = (function () {
         if (!url) return;
         var img = t.querySelector('img');
         if (img) {
+          // 목록·상세는 작게 보이므로 썸네일 우선, 실패하면 원본
+          var sm = thumb(url);
           img.onload = function () { t.classList.add('ok'); };
-          img.onerror = function () { t.classList.remove('ok'); };
-          img.src = url;
+          img.onerror = function () {
+            if (sm !== url && img.src.indexOf(sm.slice(-24)) >= 0) { img.src = url; return; }
+            t.classList.remove('ok');
+          };
+          img.src = sm;
         }
+        // 원본 크게 보기 링크는 원본 URL 유지
         t.setAttribute('href', url);
         t.setAttribute('target', '_blank');
         t.setAttribute('rel', 'noopener');
@@ -128,5 +169,8 @@ var ProductImages = (function () {
     });
   }
 
-  return { load: load, prime: prime, urlFor: urlFor, normOpt: normOpt, fill: fill };
+  return {
+    load: load, prime: prime, urlFor: urlFor, normOpt: normOpt, fill: fill,
+    thumb: thumb, imgAttrs: imgAttrs, isHeavy: isHeavy, THUMB_BASE: THUMB_BASE
+  };
 })();

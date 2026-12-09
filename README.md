@@ -38,6 +38,9 @@
 - **打印**：A4 竖版，`@page margin 10mm`，表头跨页重复、行不跨页；条码用矢量 Code128（40×8mm）；右上角 QR 指回本页
 - **隐私**：接口不返回地址/电话，只返回订单号、客户名、品项
 - **前端**：`vendor/qrcode.js`、`vendor/jsbarcode.min.js`、`vendor/xlsx.full.min.js`（本地库，不走 CDN）
+- **商品图片缩略图（2026-12-10）**：大图（pstatic / 自家 R2 / ezadmin，原图 90–400KB、约 1 秒）统一走
+  `https://img.jks2000.top/skuimge/th/<base64url(原图URL)>.webp`（240px WebP，约 5–20KB）；
+  cafe24 的 `tiny` 图本来就 2–12KB，不动；缩略图 404 自动回落原图（`onerror`），新图没缩略图也不会坏
 - **需要后端** `API_VERSION = 2026-12-09-pick-1`；未部署时下单页不显示拣货单入口（`pickUrl` 为空），不影响现有下单
 
 ## 二、下单流程（2026-11 改版后）
