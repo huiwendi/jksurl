@@ -227,6 +227,7 @@ function render() {
 }
 
 async function loadOrders() {
+  ensurePickSupport();
   var res = await ApiClient.admin.orders();
   if (!res || !res.success) {
     if (res && /인증/.test(res.error || '')) { showSetup('링크가 올바르지 않거나 만료되었습니다.'); return; }
@@ -246,10 +247,16 @@ async function setStatus(no, status) {
   var msg = status === '처리완료' ? no + ' 주문을 처리완료로 표시할까요?' : no + ' 주문을 되돌릴까요?';
   if (!confirm(msg)) return;
   busy = true;
+  toast('변경 중...');
   var res = await ApiClient.admin.setOrderStatus(no, status);
   busy = false;
-  if (res && res.success) { toast('변경되었습니다'); loadOrders(); }
-  else toast((res && res.error) || '변경 실패');
+  if (res && res.success) {
+    // 서버를 다시 부르지 않고 이미 받아둔 목록만 갱신 (체감 속도)
+    var o = allOrders.find(function(x) { return x.orderNo === no; });
+    if (o) o.status = status;
+    render();
+    toast('변경되었습니다');
+  } else toast((res && res.error) || '변경 실패');
 }
 
 function orderDate(o) {
@@ -515,17 +522,57 @@ function afterStatus(status) {
 }
 
 // 피킹리스트 열기 (토큰 없으면 서버에서 발급) + 관리자 링크를 붙여 수량 조정 가능하게
+
+// 백엔드가 pick-1 이전이면 상단에 안내 배너 (피킹리스트/수량조정 안 됨)
+function ensurePickSupport() {
+  if (window.__pickChecked) return;
+  window.__pickChecked = true;
+  ApiClient.ping().then(function (d) {
+    if (d && d.success && /pick/.test(String(d.version || ''))) return;
+    if (document.getElementById('pickBanner')) return;
+    var el = document.createElement('div');
+    el.id = 'pickBanner';
+    el.style.cssText = 'position:fixed;left:0;right:0;top:0;z-index:99999;background:#fff3cd;border-bottom:1px solid #f0d98a;' +
+      'color:#7a5a00;padding:10px 44px 10px 14px;font-size:12.5px;line-height:1.65;text-align:center';
+    el.innerHTML = '🧾 <b>피킹리스트</b>는 서버 배포(<b>2026-12-09-pick-1</b>) 후에 동작합니다. ' +
+      'Google Apps Script 에 <b>api.gs</b> 를 붙여넣고 새 버전으로 배포해주세요.' +
+      '<button style="position:absolute;right:10px;top:6px;background:none;border:none;font-size:18px;color:#7a5a00;cursor:pointer" ' +
+      'onclick="this.parentNode.remove();document.body.style.paddingTop=\'\'">×</button>';
+    document.body.appendChild(el);
+    document.body.style.paddingTop = '42px';
+  });
+}
+
+// ⚠️ 토큰 발급을 await 한 뒤 window.open 하면 팝업이 막혀 "아무 반응 없음"이 된다.
+//    클릭 이벤트 안에서 빈 창을 먼저 열고, 발급이 끝나면 그 창을 이동시킨다.
 async function openPick(orderNo, pickUrl) {
-  var url = pickUrl || '';
-  if (!url) {
-    var d = await ApiClient.pick.link(orderNo);
-    if (!d || !d.success) { toast((d && d.error) || '피킹리스트 링크를 만들지 못했습니다'); return; }
-    url = d.pickUrl || '';
+  var win = window.open('about:blank', '_blank');
+  try {
+    var url = pickUrl || '';
+    if (!url) {
+      var d = await ApiClient.pick.link(orderNo);
+      if (!d || !d.success) throw new Error(pickErrorText(d));
+      url = d.pickUrl || '';
+    }
+    if (!url) throw new Error('피킹리스트 링크가 없습니다');
+    var k = ApiClient.getAlink ? ApiClient.getAlink() : '';
+    if (k) url += (url.indexOf('?') >= 0 ? '&' : '?') + 'k=' + encodeURIComponent(k);
+    if (win && !win.closed) win.location.href = url;
+    else window.location.href = url;
+  } catch (err) {
+    if (win && !win.closed) win.close();
+    toast(String((err && err.message) || err).split('\n')[0]);
+    alert(String((err && err.message) || err));
   }
-  if (!url) { toast('피킹리스트 링크가 없습니다'); return; }
-  var k = ApiClient.getAlink ? ApiClient.getAlink() : '';
-  if (k) url += (url.indexOf('?') >= 0 ? '&' : '?') + 'k=' + encodeURIComponent(k);
-  window.open(url, '_blank', 'noopener');
+}
+
+function pickErrorText(d) {
+  var e = String((d && d.error) || '');
+  if (/unknown action/i.test(e)) {
+    return '서버(백엔드) 업데이트가 아직 안 됐습니다.\n' +
+      'Google Apps Script 에 api.gs 를 붙여넣고 새 버전(2026-12-09-pick-1)으로 배포한 뒤 다시 눌러주세요.';
+  }
+  return e || '피킹리스트 링크를 만들지 못했습니다';
 }
 
 document.getElementById('list').addEventListener('click', function(e) {

@@ -628,85 +628,143 @@ function renderOrderThumbsLoaded(list) {
   if (nos.length) hydrateNos(nos, paintOrderThumbs).catch(function() {});
 }
 
+var lastOrders = [];
+
+function orderRowHtml(o) {
+  const dispStatus = (o.status === '발송됨' && o.revision > 0) ? '수정 검토' : o.status;
+  const meta = ORDER_STATUS_META[dispStatus] || { color: '#555', bg: '#eee', label: dispStatus };
+  const badge = '<span style="display:inline-block;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:700;color:' +
+    meta.color + ';background:' + meta.bg + '">' + esc(meta.label || dispStatus) + '</span>';
+  let action = '-';
+  if (o.status === '처리완료') {
+    action = '<button class="btn btn-sm btn-gray" data-order="' + esc(o.orderNo) + '" data-status="발송됨">되돌리기</button>';
+  } else if (o.status !== '취소') {
+    action = '<button class="btn btn-sm btn-success" data-order="' + esc(o.orderNo) + '" data-status="처리완료">✅ 처리완료</button>';
+  }
+  const pickBtn = o.status === '취소' ? '' :
+    ' <button class="btn btn-sm btn-gray" data-pick="' + esc(o.orderNo) + '" data-url="' + esc(o.pickUrl || '') + '">🧾 피킹</button>';
+  action = pickBtn + ' ' + action;
+  return '<tr>' +
+    '<td class="code">' + esc(o.orderNo) + '</td>' +
+    '<td>' + esc(o.customerName) + '</td>' +
+    '<td>' + esc(o.createdAt) + '</td>' +
+    '<td><span class="thumb-cell" data-thumbs="' + esc(o.orderNo) + '">' +
+      '<span class="thumb-strip"></span>' +
+      '<span class="thumb-meta">' + (o.itemCount || 0) + '종 / ' + (o.totalQty || 0) + '개</span>' +
+    '</span></td>' +
+    '<td>' + (o.totalAmount || 0).toLocaleString() + '원</td>' +
+    '<td>' + badge + '</td>' +
+    '<td>' + (o.revision ? o.revision + '차' : '-') + '</td>' +
+    '<td>' + action + '</td>' +
+  '</tr>';
+}
+
+// 목록은 이미 받아둔 lastOrders 로만 다시 그린다 (상태 변경 때 서버를 다시 부르지 않음)
+function renderOrderTable(list) {
+  const tbody = document.getElementById('orderTable');
+  if (!list.length) {
+    tbody.innerHTML = '<tr class="empty"><td colspan="8">주문이 없습니다</td></tr>';
+    return;
+  }
+  tbody.innerHTML = list.map(orderRowHtml).join('');
+  if (list.length > THUMB_AUTO) {
+    tbody.insertAdjacentHTML('beforeend',
+      '<tr class="thumbs-more"><td colspan="8">' +
+      '<button class="btn btn-sm btn-gray" id="moreThumbsBtn">🖼 나머지 ' + (list.length - THUMB_AUTO) + '건 상품 이미지 불러오기</button>' +
+      '</td></tr>');
+    const mb = document.getElementById('moreThumbsBtn');
+    if (mb) mb.addEventListener('click', async function() {
+      mb.disabled = true;
+      mb.textContent = '불러오는 중...';
+      await hydrateOrderThumbs(list, THUMB_AUTO, function(done, total) {
+        mb.textContent = '불러오는 중... ' + done + '/' + total;
+      });
+      const tr = mb.closest('tr');
+      if (tr) tr.remove();
+    });
+  }
+  renderOrderThumbsLoaded(list);
+}
+
 async function loadOrders() {
   // 免로그인 링크(?k=)로도 주문 목록을 볼 수 있게 (서버는 alink 인증 허용)
   if (!API_URL || (!adminToken() && !ApiClient.getAlink())) return;
   const tbody = document.getElementById('orderTable');
   tbody.innerHTML = '<tr class="loading-row"><td colspan="8">불러오는 중...</td></tr>';
   try {
+    ensurePickSupport();
     const d = await ApiClient.admin.orders();
     if (!d || !d.success) {
       tbody.innerHTML = '<tr class="empty"><td colspan="8">불러오기 실패: ' + esc((d && d.error) || '') + '</td></tr>';
       return;
     }
     const list = d.orders || [];
+    lastOrders = list;
     document.getElementById('orderTotalInfo').textContent = '총 ' + list.length + '건';
-    if (!list.length) {
-      tbody.innerHTML = '<tr class="empty"><td colspan="8">주문이 없습니다</td></tr>';
-      return;
-    }
-    tbody.innerHTML = list.map(o => {
-      const dispStatus = (o.status === '발송됨' && o.revision > 0) ? '수정 검토' : o.status;
-      const meta = ORDER_STATUS_META[dispStatus] || { color: '#555', bg: '#eee', label: dispStatus };
-      const badge = '<span style="display:inline-block;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:700;color:' +
-        meta.color + ';background:' + meta.bg + '">' + esc(meta.label || dispStatus) + '</span>';
-      let action = '-';
-      if (o.status === '처리완료') {
-        action = '<button class="btn btn-sm btn-gray" data-order="' + esc(o.orderNo) + '" data-status="발송됨">되돌리기</button>';
-      } else if (o.status !== '취소') {
-        action = '<button class="btn btn-sm btn-success" data-order="' + esc(o.orderNo) + '" data-status="처리완료">✅ 처리완료</button>';
-      }
-      const pickBtn = o.status === '취소' ? '' :
-        ' <button class="btn btn-sm btn-gray" data-pick="' + esc(o.orderNo) + '" data-url="' + esc(o.pickUrl || '') + '">🧾 피킹</button>';
-      action = pickBtn + ' ' + action;
-      return '<tr>' +
-        '<td class="code">' + esc(o.orderNo) + '</td>' +
-        '<td>' + esc(o.customerName) + '</td>' +
-        '<td>' + esc(o.createdAt) + '</td>' +
-        '<td><span class="thumb-cell" data-thumbs="' + esc(o.orderNo) + '">' +
-          '<span class="thumb-strip"></span>' +
-          '<span class="thumb-meta">' + (o.itemCount || 0) + '종 / ' + (o.totalQty || 0) + '개</span>' +
-        '</span></td>' +
-        '<td>' + (o.totalAmount || 0).toLocaleString() + '원</td>' +
-        '<td>' + badge + '</td>' +
-        '<td>' + (o.revision ? o.revision + '차' : '-') + '</td>' +
-        '<td>' + action + '</td>' +
-      '</tr>';
-    }).join('');
-    if (list.length > THUMB_AUTO) {
-      tbody.insertAdjacentHTML('beforeend',
-        '<tr class="thumbs-more"><td colspan="8">' +
-        '<button class="btn btn-sm btn-gray" id="moreThumbsBtn">🖼 나머지 ' + (list.length - THUMB_AUTO) + '건 상품 이미지 불러오기</button>' +
-        '</td></tr>');
-      const mb = document.getElementById('moreThumbsBtn');
-      if (mb) mb.addEventListener('click', async function() {
-        mb.disabled = true;
-        mb.textContent = '불러오는 중...';
-        await hydrateOrderThumbs(list, THUMB_AUTO, function(done, total) {
-          mb.textContent = '불러오는 중... ' + done + '/' + total;
-        });
-        const tr = mb.closest('tr');
-        if (tr) tr.remove();
-      });
-    }
-    renderOrderThumbsLoaded(list);
+    renderOrderTable(list);
   } catch(e) {
     tbody.innerHTML = '<tr class="empty"><td colspan="8">네트워크 오류: ' + esc(e.message) + '</td></tr>';
   }
 }
 
-// 피킹리스트 열기 (토큰 없으면 서버에서 발급) + 관리자 링크를 붙여 수량 조정 가능하게
+// 백엔드가 pick-1 이전이면 상단에 안내 배너 (피킹리스트/수량조정 안 됨)
+function ensurePickSupport() {
+  if (window.__pickChecked) return;
+  window.__pickChecked = true;
+  ApiClient.ping().then(function (d) {
+    if (d && d.success && /pick/.test(String(d.version || ''))) return;
+    if (document.getElementById('pickBanner')) return;
+    var el = document.createElement('div');
+    el.id = 'pickBanner';
+    el.style.cssText = 'position:fixed;left:0;right:0;top:0;z-index:99999;background:#fff3cd;border-bottom:1px solid #f0d98a;' +
+      'color:#7a5a00;padding:10px 44px 10px 14px;font-size:12.5px;line-height:1.65;text-align:center';
+    el.innerHTML = '🧾 <b>피킹리스트</b>는 서버 배포(<b>2026-12-09-pick-1</b>) 후에 동작합니다. ' +
+      'Google Apps Script 에 <b>api.gs</b> 를 붙여넣고 새 버전으로 배포해주세요.' +
+      '<button style="position:absolute;right:10px;top:6px;background:none;border:none;font-size:18px;color:#7a5a00;cursor:pointer" ' +
+      'onclick="this.parentNode.remove();document.body.style.paddingTop=\'\'">×</button>';
+    document.body.appendChild(el);
+    document.body.style.paddingTop = '42px';
+  });
+}
+
+// 피킹리스트 열기.
+// ⚠️ 토큰 발급을 await 한 뒤 window.open 하면 브라우저가 "사용자 클릭"이 아니라고 보고
+//    팝업을 막아 아무 반응이 없는 것처럼 보인다. 클릭 이벤트 안에서 빈 창을 먼저 열어두고 나중에 이동시킨다.
 async function openPick(orderNo, pickUrl) {
-  let url = pickUrl || '';
-  if (!url) {
-    const d = await ApiClient.pick.link(orderNo);
-    if (!d || !d.success) { alert((d && d.error) || '피킹리스트 링크를 만들지 못했습니다'); return; }
-    url = d.pickUrl || '';
+  var win = window.open('about:blank', '_blank');
+  try {
+    var url = pickUrl || '';
+    if (!url) {
+      var d = await ApiClient.pick.link(orderNo);
+      if (!d || !d.success) throw new Error(pickErrorText(d));
+      url = d.pickUrl || '';
+    }
+    if (!url) throw new Error('피킹리스트 링크가 없습니다');
+
+    var k = ApiClient.getAlink ? ApiClient.getAlink() : '';
+    if (!k) {
+      try {
+        var l = await ApiClient.admin.linkGet();
+        if (l && l.success) k = l.token || (String(l.link || '').match(/[?&]k=([a-f0-9]+)/) || [])[1] || '';
+      } catch (e) {}
+    }
+    if (k) url += (url.indexOf('?') >= 0 ? '&' : '?') + 'k=' + encodeURIComponent(k);
+
+    if (win && !win.closed) win.location.href = url;
+    else window.location.href = url;          // 팝업이 막히면 현재 창에서라도 연다
+  } catch (err) {
+    if (win && !win.closed) win.close();
+    alert(String((err && err.message) || err));
   }
-  if (!url) { alert('피킹리스트 링크가 없습니다'); return; }
-  const k = ApiClient.getAlink ? ApiClient.getAlink() : '';
-  if (k) url += (url.indexOf('?') >= 0 ? '&' : '?') + 'k=' + encodeURIComponent(k);
-  window.open(url, '_blank', 'noopener');
+}
+
+function pickErrorText(d) {
+  var e = String((d && d.error) || '');
+  if (/unknown action/i.test(e)) {
+    return '서버(백엔드) 업데이트가 아직 안 됐습니다.\n' +
+      'Google Apps Script 에 api.gs 를 붙여넣고 새 버전(2026-12-09-pick-1)으로 배포한 뒤 다시 눌러주세요.';
+  }
+  return e || '피킹리스트 링크를 만들지 못했습니다';
 }
 
 document.getElementById('orderTable').addEventListener('click', async function(e) {
@@ -721,9 +779,19 @@ document.getElementById('orderTable').addEventListener('click', async function(e
     : orderNo + ' 주문을 발송됨으로 되돌릴까요?';
   if (!confirm(msg)) return;
   btn.disabled = true;
+  const label = btn.textContent;
+  btn.textContent = '변경 중...';
   const d = await ApiClient.admin.setOrderStatus(orderNo, status);
-  if (d && d.success) loadOrders();
-  else { alert((d && d.error) || '변경 실패'); btn.disabled = false; }
+  if (d && d.success) {
+    // 서버를 다시 부르지 않고 이미 받아둔 목록만 갱신 (체감 속도)
+    const o = lastOrders.find(x => x.orderNo === orderNo);
+    if (o) o.status = status;
+    renderOrderTable(lastOrders);
+  } else {
+    alert((d && d.error) || '변경 실패');
+    btn.disabled = false;
+    btn.textContent = label;
+  }
 });
 
 // ============ 免로그인 링크 ============

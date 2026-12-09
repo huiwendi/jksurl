@@ -196,6 +196,14 @@ var ApiClient = (function() {
     }
   };
 
+  // 서버 버전 확인 (배포 전/후 기능 차이 안내용)
+  async function ping() {
+    try {
+      var resp = await fetch(_url + '?action=ping&_=' + Date.now(), { cache: 'no-store' });
+      return await safeJson(resp);
+    } catch (e) { return { success: false, error: String((e && e.message) || e) }; }
+  }
+
   // ==================== 피킹리스트 API ====================
   // 링크: pick.html?t=<pick_token>  (읽기 전용, 로그인 불필요)
   // 수량 조정: 관리자 인증(alink 또는 key+token) 필요
@@ -311,6 +319,7 @@ var ApiClient = (function() {
     setToken: setToken, getToken: getToken,
     setSession: setSession, getSession: getSession,
     setAlink: setAlink, getAlink: getAlink,
-    customer: customer, order: order, admin: admin, inventory: inventory, pick: pick
+    customer: customer, order: order, admin: admin, inventory: inventory, pick: pick,
+    ping: ping
   };
 })();
