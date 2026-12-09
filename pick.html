@@ -70,6 +70,7 @@ table.pk td.bc .bctext{display:block;font-family:'Courier New',monospace;font-si
 table.pk td.nm{font-size:12.5px;line-height:1.35;word-break:keep-all;overflow-wrap:anywhere}
 table.pk td.opt b{font-size:13.5px;font-weight:900}
 table.pk td.qty b{font-size:15px;font-weight:900}
+table.pk td.act{padding-right:9px}
 table.pk td.act b{font-size:15px;font-weight:900;color:#16202e}
 table.pk td.act.adjusted b{color:#c0341f}
 table.pk tr.short{background:#fffbe8}
@@ -284,9 +285,6 @@ html.no-bc svg.barcode{display:none}
     return out;
   }
 
-  function lineActual(l) {
-    return (l.adjQty == null) ? num(l.qty) : num(l.adjQty);
-  }
   function isShort(l) {
     return l.adjQty != null && num(l.adjQty) !== num(l.qty);
   }
@@ -301,12 +299,13 @@ html.no-bc svg.barcode{display:none}
       for (var i = 0; i < grp.lines.length; i++) {
         var l = grp.lines[i];
         var short = isShort(l);
-        var act = lineActual(l);
+        var adj = (l.adjQty == null) ? '' : num(l.adjQty);
         var actCell;
         if (state.editing) {
-          actCell = '<input class="qin" data-key="' + esc(l.key) + '" value="' + act + '" inputmode="numeric" pattern="[0-9]*">';
+          // 빈 칸 = 주문 수량 그대로. 바꿀 때만 손으로 입력한다.
+          actCell = '<input class="qin" data-key="' + esc(l.key) + '" value="' + adj + '" placeholder="' + num(l.qty) + '" inputmode="numeric" pattern="[0-9]*">';
         } else {
-          actCell = '<b>' + act + '</b>';
+          actCell = (adj === '') ? '' : '<b>' + adj + '</b>';
         }
         out += '<tr class="' + (short ? 'short' : '') + '">' +
           '<td class="seq">' + l.seq + '</td>' +
@@ -327,7 +326,7 @@ html.no-bc svg.barcode{display:none}
     return '<div class="table-view"><table class="pk">' +
       '<colgroup>' +
         '<col style="width:30px"><col style="width:26px"><col style="width:74px"><col style="width:52px">' +
-        '<col style="width:150px"><col><col style="width:92px"><col style="width:44px"><col style="width:58px">' +
+        '<col style="width:142px"><col><col style="width:88px"><col style="width:42px"><col style="width:74px">' +
       '</colgroup>' +
       '<thead><tr>' +
         '<th class="seq">순서</th><th>✓</th><th>로케이션</th><th>사진</th><th>바코드</th>' +
@@ -345,11 +344,11 @@ html.no-bc svg.barcode{display:none}
       for (var i = 0; i < grp.lines.length; i++) {
         var l = grp.lines[i];
         var short = isShort(l);
-        var act = lineActual(l);
+        var adj = (l.adjQty == null) ? '' : num(l.adjQty);
         var qtyBlock = '<div class="pc-qty"><div class="k">주문</div><b>' + num(l.qty) + '</b>' +
-          '<div class="k">실발송</div><b class="act">' + act + '</b></div>';
+          '<div class="k">실발송</div><b class="act">' + (adj === '' ? '<span style="color:#c3cdd9">—</span>' : adj) + '</b></div>';
         var editBlock = state.editing
-          ? '<div class="pc-edit"><span class="k">실발송</span><input class="qin" data-key="' + esc(l.key) + '" value="' + act + '" inputmode="numeric"></div>'
+          ? '<div class="pc-edit"><span class="k">실발송</span><input class="qin" data-key="' + esc(l.key) + '" value="' + adj + '" placeholder="' + num(l.qty) + '" inputmode="numeric"></div>'
           : '';
         out += '<div class="pcard' + (short ? ' short' : '') + '">' +
           '<div class="pc-head">' +
@@ -376,7 +375,7 @@ html.no-bc svg.barcode{display:none}
   function footHtml(d) {
     var o = d.order || {};
     return '<div class="sheet-foot">' +
-      '<div class="sf-note">로케이션 순서(P01→P73)대로 담아주세요. 다 담았으면 이 종이를 상자에 넣어주세요.</div>' +
+      '<div class="sf-note">로케이션 순서(P01→P73)대로 담아주세요. <b>수량이 다를 때만 「실발송」 칸에 실제 수량을 적어주세요</b> (다르지 않으면 비워둡니다). 다 담았으면 이 종이를 상자에 넣어주세요.</div>' +
       '<div class="sf-line">JKS 주선코리아 · ' + esc(o.orderNo || '') + ' · ' + esc(o.createdAt || '') + '</div>' +
     '</div>';
   }
@@ -516,8 +515,10 @@ html.no-bc svg.barcode{display:none}
       var k = inputs[i].getAttribute('data-key');
       if (seen[k]) continue;
       seen[k] = 1;
-      var v = parseInt(inputs[i].value, 10);
-      if (isNaN(v) || v < 0) v = 0;
+      var raw = String(inputs[i].value || '').trim();
+      if (raw === '') continue;                 // 빈 칸 = 변경 없음
+      var v = parseInt(raw, 10);
+      if (isNaN(v) || v < 0) continue;
       if (v > 9999) v = 9999;
       list.push({ key: k, q: v });
     }
